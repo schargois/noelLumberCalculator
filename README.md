@@ -22,7 +22,7 @@ The browser version needs no Python or account. It processes your report on your
 
 ## Hosting and detailed reports
 
-The `web` folder is a static site. Publish its contents on a static host, or copy them to `docs/` and select `main` and `/docs` under **Settings → Pages** on GitHub. Keep job reports out of the published folder.
+The `web` folder is a static site. To enable deployment for this repository, select **GitHub Actions** under **Settings → Pages**. The included workflow publishes only `web/`. Keep job reports out of that folder.
 
 For XLSX input, use the Python command-line version with Python 3.10 or later.
 

@@ -55,6 +55,8 @@ tfoot { color: #173f2d; font-weight: 700; background: #f0f5f1; }
 tfoot th, tfoot td { border-bottom: 0; }
 .footage-note { margin-top: .8rem; }
 .breakdown { margin-top: 1.25rem; }
+.page-footer { margin-top: 1.5rem; font-size: .875rem; }
+.page-footer a { color: var(--green); text-underline-offset: .15em; }
 .column-groups th { background: #e2ece5; }
 .breakdown th:nth-child(2),
 .breakdown td:nth-child(2),
