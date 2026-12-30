@@ -175,6 +175,10 @@ def smallest_stock(length):
     return next(stock for stock in STOCK if stock >= length)
 
 
+def total_length_inches(length, quantity):
+    return length if quantity is None else length * quantity
+
+
 def calculate(lumber):
     stud_counts = defaultdict(Counter)
     for _, nominal, kind, length, quantity in lumber:
@@ -192,7 +196,7 @@ def calculate(lumber):
         cuts_per_board = None
         if kind in ("plate", "cripple"):
             stock = STOCK[-1] if kind == "plate" else common
-            total_length = length if quantity is None else length * quantity
+            total_length = total_length_inches(length, quantity)
             full_boards, remainder = divmod(total_length, stock)
             boards = int(full_boards) + bool(remainder)
         else:
@@ -216,7 +220,50 @@ def format_header(cells):
         cell.alignment = Alignment(horizontal="left")
 
 
-def write_results(workbook, report, headers, results, totals, waste_percent):
+def write_footage_summary(summary, lumber, purchases):
+    required = Counter()
+    base_stock = Counter()
+    extra_stock = Counter()
+    for _, nominal, _, length, quantity in lumber:
+        required[nominal] += total_length_inches(length, quantity)
+    for nominal, feet, base, extra, _ in purchases:
+        base_stock[nominal] += feet * 12 * base
+        extra_stock[nominal] += feet * 12 * extra
+
+    sizes = sorted(required)
+    footage = [(required[size], base_stock[size], extra_stock[size]) for size in sizes]
+    footage.append((sum(required.values()), sum(base_stock.values()), sum(extra_stock.values())))
+    summary.append(())
+    summary.append(("Footage Estimate",))
+    summary.append(("Measure", *sizes, "All Sizes"))
+    format_header(summary[summary.max_row])
+    measures = (
+        ("Required footage (ft)", "#,##0.00"),
+        ("Base stock purchased (ft)", "#,##0.00"),
+        ("Estimated base leftover (ft)", "#,##0.00"),
+        ("Base over required (%)", "0.00%"),
+        ("Extra stock purchased (ft)", "#,##0.00"),
+        ("Final stock purchased (ft)", "#,##0.00"),
+        ("Final over required (ft)", "#,##0.00"),
+        ("Final over required (%)", "0.00%"),
+    )
+    values_by_size = []
+    for needed, base, extra in footage:
+        base_leftover = base - needed
+        final_leftover = base_leftover + extra
+        values_by_size.append((
+            needed / 12, Decimal(base) / 12, base_leftover / 12, base_leftover / needed,
+            Decimal(extra) / 12, Decimal(base + extra) / 12, final_leftover / 12,
+            final_leftover / needed,
+        ))
+    for (name, number_format), values in zip(measures, zip(*values_by_size)):
+        summary.append((name, *values))
+        for cell in summary[summary.max_row][1:len(footage) + 1]:
+            cell.number_format = number_format
+    summary.append(("Estimated leftover includes offcuts.",))
+
+
+def write_results(workbook, report, headers, lumber, results, totals, waste_percent):
     reserved_titles = {REPORT_TITLE.casefold(), SUMMARY_TITLE.casefold()}
     if any(sheet is not report and sheet.title.casefold() in reserved_titles
            for sheet in workbook):
@@ -268,7 +315,8 @@ def write_results(workbook, report, headers, results, totals, waste_percent):
     format_header(summary[summary.max_row])
     for purchase in purchases:
         summary.append(purchase)
-    for column, width in zip("ABCDE", (30, 20, 27, 27, 27)):
+    write_footage_summary(summary, lumber, purchases)
+    for column, width in zip("ABCDE", (36, 20, 27, 27, 27)):
         summary.column_dimensions[column].width = width
     workbook.active = 0
 
@@ -308,7 +356,7 @@ def main():
         workbook, report = open_report(args.report)
         headers, lumber = wall_totals(report)
         results, totals = calculate(lumber)
-        write_results(workbook, report, headers, results, totals, waste)
+        write_results(workbook, report, headers, lumber, results, totals, waste)
         destination = save_output(workbook, args.report)
     except (ValueError, OSError, csv.Error, BadZipFile, InvalidFileException, ParseError) as error:
         parser.exit(1, f"Error: {error}\n")

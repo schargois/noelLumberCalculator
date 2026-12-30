@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn a Medeek material report into a dimensional lumber purchase list.">
+  <title>Lumber Takeoff</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="calculator.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="page">
+    <header class="page-header">
+      <h1>Lumber Takeoff</h1>
+      <p>Turn a Medeek material report into a lumber purchase list.</p>
+    </header>
+
+    <main class="workspace">
+      <section class="panel setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">Project setup</h2>
+        <form id="setup-form">
+          <label for="report">Medeek material report</label>
+          <input id="report" type="file" accept=".csv,text/csv" aria-describedby="file-help">
+          <p id="file-help" class="hint">Choose the CSV export from Medeek. The report stays on this device.</p>
+
+          <div class="allowance">
+            <label for="waste">Extra board allowance (%)</label>
+            <input id="waste" type="number" min="0" step="any" value="0" inputmode="decimal" aria-describedby="waste-help">
+            <p id="waste-help" class="hint">Adds whole boards by lumber size and stock length.</p>
+          </div>
+        </form>
+        <p id="error" class="error" role="alert" hidden></p>
+      </section>
+
+      <div class="results">
+        <section class="panel" aria-labelledby="purchase-title">
+          <div class="panel-header">
+            <h2 id="purchase-title">Purchase list</h2>
+            <button id="download" type="button" disabled>Download CSV</button>
+          </div>
+          <p id="status" class="status" role="status">Choose a report to see which boards to buy.</p>
+          <div id="purchase-result" class="table-scroll" hidden>
+            <table aria-labelledby="purchase-title">
+              <thead>
+                <tr><th scope="col">Lumber</th><th scope="col">Stock length</th><th scope="col">Base boards</th><th scope="col">Extra boards</th><th scope="col">Total boards</th></tr>
+              </thead>
+              <tbody id="purchases"></tbody>
+              <tfoot id="purchase-total"></tfoot>
+            </table>
+          </div>
+        </section>
+
+        <section id="footage-result" class="panel" aria-labelledby="footage-title" hidden>
+          <h2 id="footage-title">Footage estimate</h2>
+          <div class="table-scroll">
+            <table aria-labelledby="footage-title">
+              <thead id="footage-sizes"></thead>
+              <tbody id="footage"></tbody>
+            </table>
+          </div>
+          <p class="hint footage-note">Estimated leftover includes offcuts. Plate and cripple stud quantities are based on total footage.</p>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
