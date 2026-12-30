@@ -3,6 +3,8 @@
 const STOCK = [96, 120, 144, 192];
 const DIMENSIONS = { "1.5,3.5": "2x4", "1.5,5.5": "2x6" };
 const REQUIRED_COLUMNS = ["DESCRIPTION", "WIDTH (IN.)", "DEPTH (IN.)", "LENGTH (IN.)", "MATERIAL"];
+const OPTIONAL_COLUMNS = ["QUANTITY", "LENGTH (FT-IN)"];
+const PURCHASE_HEADERS = ["Lumber size", "Stock length (ft)", "Base boards", "Extra boards", "Total boards"];
 const MATERIAL_TYPES = [
   [/^(?:REGULAR |KING |JACK )?STUDS?$/, "stud"],
   [/^HEADERS?$/, "header"],
@@ -82,13 +84,21 @@ function headerColumns(row) {
   const columns = new Map();
   row.forEach((value, index) => {
     const key = label(value);
-    if (!REQUIRED_COLUMNS.includes(key) && key !== "QUANTITY") return;
+    if (!REQUIRED_COLUMNS.includes(key) && !OPTIONAL_COLUMNS.includes(key)) return;
     if (columns.has(key)) throw new Error("Duplicate " + key + " column in the CSI header.");
     columns.set(key, index);
   });
   const missing = REQUIRED_COLUMNS.filter((name) => !columns.has(name));
   if (missing.length) throw new Error("CSI header is missing " + missing.join(", ") + ".");
   return columns;
+}
+
+function formatFeetInches({ units, scale }) {
+  const foot = 12n * scale;
+  const inches = units % foot;
+  const fraction = (inches % scale).toString().padStart(scale.toString().length - 1, "0")
+    .replace(/0+$/, "");
+  return units / foot + "' " + inches / scale + (fraction ? "." + fraction : "") + '"';
 }
 
 function readLumber(row, columns) {
@@ -117,11 +127,12 @@ function readLumber(row, columns) {
   if (quantity && length.units > BigInt(STOCK.at(-1)) * length.scale) {
     throw new Error(description + " cut of " + length.numeric + " inches exceeds 16-foot stock.");
   }
-  return { size, kind, length, quantity: quantity?.numeric ?? null };
+  const dimensions = get("WIDTH (IN.)").trim() + " × " + get("DEPTH (IN.)").trim();
+  const feetInches = get("LENGTH (FT-IN)")?.trim() || formatFeetInches(length);
+  return { description, dimensions, size, kind, length, feetInches, quantity: quantity?.numeric ?? null };
 }
 
-function readWallTotals(text) {
-  const rows = readCsv(text);
+function readWallTotals(rows) {
   const start = rows.findIndex((row) => label(row[0]) === "WALL TOTALS");
   if (start < 0) throw new Error("Could not find WALL TOTALS in the first column. Choose a Medeek material report.");
   let columns;
@@ -138,7 +149,7 @@ function readWallTotals(text) {
       } else if (/^[0-9]+(?:\.[0-9]+)?$/.test(first)) {
         if (!columns) throw new Error("Expected a CSI header before the first material row.");
         const entry = readLumber(row, columns);
-        if (entry) lumber.push(entry);
+        if (entry) lumber.push({ record: index + 1, ...entry });
       } else if (!first || columns && REQUIRED_COLUMNS.slice(1).some((name) => label(row[columns.get(name)]))) {
         throw new Error("Invalid CSI catalogue ID “" + first + "”.");
       } else {
@@ -178,27 +189,44 @@ function calculate(lumber, wasteSetting) {
 
   const totals = new Map();
   const required = {};
-  for (const { size, kind, length, quantity } of lumber) {
+  const breakdown = [];
+  for (const { record, description, dimensions, size, kind, length, feetInches, quantity } of lumber) {
     const common = commonStock[size] ?? STOCK[0];
     required[size] = (required[size] ?? 0) + length.numeric * (quantity ?? 1) / 12;
     let stock;
     let boards;
+    let rule;
+    let cutsPerBoard = null;
     if (kind === "plate" || kind === "cripple") {
       stock = kind === "plate" ? STOCK.at(-1) : common;
       boards = roundUp(length.units * BigInt(quantity ?? 1), length.scale * BigInt(stock));
+      rule = kind === "plate" ? "16 ft plate stock, by footage" : "Common stock, by footage";
     } else {
       stock = STOCK.find((candidate) => cutsOnBoard(candidate, length) > 0n);
       const commonCapacity = cutsOnBoard(common, length);
-      if ((kind === "header" && commonCapacity > 0n) ||
-          (kind === "stud" && common > stock && commonCapacity >= 2n)) {
+      rule = "Shortest stock that fits";
+      if (kind === "header" && commonCapacity > 0n) {
         stock = common;
+        rule = "Common stock for headers";
+      } else if (kind === "stud" && common > stock && commonCapacity >= 2n) {
+        stock = common;
+        rule = "Multiple cuts fit on common stock";
       }
-      boards = roundUp(BigInt(quantity), cutsOnBoard(stock, length));
+      const capacity = cutsOnBoard(stock, length);
+      cutsPerBoard = Number(capacity);
+      if (!Number.isSafeInteger(cutsPerBoard)) {
+        throw new Error("CSV record " + record + " has a cut length outside the supported range.");
+      }
+      boards = roundUp(BigInt(quantity), capacity);
     }
     const key = size + "-" + stock;
     const total = totals.get(key) ?? { size, feet: stock / 12, boards: 0n };
     total.boards += boards;
     totals.set(key, total);
+    breakdown.push({
+      record, description, dimensions, size, inches: length.numeric, feetInches, quantity,
+      feet: stock / 12, cutsPerBoard, base: Number(boards), rule,
+    });
   }
 
   const purchases = [...totals.values()]
@@ -223,11 +251,20 @@ function calculate(lumber, wasteSetting) {
     base: footage.reduce((sum, row) => sum + row.base, 0),
     extra: footage.reduce((sum, row) => sum + row.extra, 0),
   });
-  return { purchases, footage };
+  return { purchases, footage, breakdown };
 }
 
+const FOOTAGE_MEASURES = [
+  { name: "Required footage", value: ({ required }) => required },
+  { name: "Base stock", value: ({ base }) => base },
+  { name: "Estimated base leftover", value: ({ base, required }) => base - required },
+  { name: "Base over required", value: ({ base, required }) => (base - required) / required, percent: true },
+  { name: "Extra stock", value: ({ extra }) => extra },
+  { name: "Final stock", value: ({ base, extra }) => base + extra },
+  { name: "Final over required", value: ({ base, extra, required }) => (base + extra - required) / required, percent: true },
+];
+
 function purchaseCsv(purchases) {
-  const header = "Lumber size,Stock length (ft),Base boards,Extra boards,Total boards";
   const rows = purchases.map(({ size, feet, base, extra, total }) => [size, feet, base, extra, total].join(","));
-  return [header, ...rows, ""].join("\r\n");
+  return [PURCHASE_HEADERS.join(","), ...rows, ""].join("\r\n");
 }

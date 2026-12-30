@@ -6,7 +6,9 @@
   <meta name="description" content="Turn a Medeek material report into a dimensional lumber purchase list.">
   <title>Lumber Takeoff</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="vendor/xlsx.mini.min.js" defer></script>
   <script src="calculator.js" defer></script>
+  <script src="workbook.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -37,7 +39,10 @@
         <section class="panel" aria-labelledby="purchase-title">
           <div class="panel-header">
             <h2 id="purchase-title">Purchase list</h2>
-            <button id="download" type="button" disabled>Download CSV</button>
+            <div class="download-actions">
+              <button id="download-xlsx" type="button" disabled>Download XLSX</button>
+              <button id="download" type="button" class="secondary" disabled>Download CSV</button>
+            </div>
           </div>
           <p id="status" class="status" role="status">Choose a report to see which boards to buy.</p>
           <div id="purchase-result" class="table-scroll" hidden>
@@ -63,6 +68,22 @@
         </section>
       </div>
     </main>
+    <section id="breakdown-result" class="panel breakdown" aria-labelledby="breakdown-title" hidden>
+      <h2 id="breakdown-title">Material breakdown</h2>
+      <p class="hint">Follow each row in Medeek’s WALL TOTALS into the purchase list. A blank cut quantity means the length is already a footage total. Extra boards are added to the purchase list by stock size.</p>
+      <div class="table-scroll">
+        <table aria-labelledby="breakdown-title">
+          <thead>
+            <tr class="column-groups"><th scope="colgroup" colspan="6">Medeek report</th><th scope="colgroup" colspan="5">What to buy</th></tr>
+            <tr>
+              <th scope="col">CSV row</th><th scope="col">Material</th><th scope="col">Width × depth (in.)</th><th scope="col">Length (ft-in)</th><th scope="col">Length (in.)</th><th scope="col">Cut qty.</th><th scope="col">Lumber size</th>
+              <th scope="col">Stock length</th><th scope="col">Cuts per board</th><th scope="col">Base boards</th><th scope="col">Stock rule</th>
+            </tr>
+          </thead>
+          <tbody id="breakdown"></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </body>
 </html>
