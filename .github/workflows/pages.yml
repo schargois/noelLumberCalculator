@@ -23,6 +23,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Give the calculator script a versioned URL
+        run: |
+          script="calculator-${GITHUB_SHA::12}.js"
+          cp web/calculator.js "web/$script"
+          sed -i "s|src=\"calculator.js\"|src=\"$script\"|" web/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
