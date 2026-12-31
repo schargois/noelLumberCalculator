@@ -43,9 +43,10 @@ function readCsv(text) {
       }
     } else if (character === '"' && field === "" && !closedQuote) {
       quoted = true;
-    } else if (closedQuote || character === '"') {
+    } else if (closedQuote) {
       throw new Error("CSV record " + (rows.length + 1) + " has an unexpected character near a quote.");
     } else {
+      // Medeek can leave the inch mark inside an unquoted feet-and-inches field.
       field += character;
     }
   }
